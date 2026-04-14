@@ -4,6 +4,7 @@ from typing import Dict, List
 
 import telebot
 from dotenv import load_dotenv
+from telebot.apihelper import ApiTelegramException
 from telebot import apihelper, types
 
 
@@ -67,6 +68,16 @@ def helper_reply_button(user_id: int) -> types.InlineKeyboardMarkup:
     markup = types.InlineKeyboardMarkup()
     markup.add(types.InlineKeyboardButton("Ответить пользователю", callback_data=f"reply:{user_id}"))
     return markup
+
+
+def send_to_helper(helper_id: int, text: str, reply_markup: types.InlineKeyboardMarkup) -> bool:
+    try:
+        bot.send_message(helper_id, text, reply_markup=reply_markup)
+        return True
+    except ApiTelegramException as exc:
+        # Most common reason: helper never started chat with the bot (chat not found).
+        logging.warning("Cannot send to helper %s: %s", helper_id, exc)
+        return False
 
 
 @bot.message_handler(commands=["start"])
@@ -135,16 +146,35 @@ def on_user_message(message: types.Message) -> None:
         f"User ID: <code>{user_id}</code>\n\n"
         f"{message.text}"
     )
+    delivered_count = 0
+    failed_helpers: List[int] = []
     for helper_id in HELPER_IDS:
-        bot.send_message(helper_id, text, reply_markup=helper_reply_button(user_id))
+        ok = send_to_helper(helper_id, text, reply_markup=helper_reply_button(user_id))
+        if ok:
+            delivered_count += 1
+        else:
+            failed_helpers.append(helper_id)
 
-    bot.send_message(
-        message.chat.id,
-        "Спасибо! Передал обращение помощникам. Если нужно еще одно, нажми кнопку:",
-        reply_markup=user_menu(),
-    )
+    if delivered_count > 0:
+        bot.send_message(
+            message.chat.id,
+            "Спасибо! Передал обращение помощникам. Если нужно еще одно, нажми кнопку:",
+            reply_markup=user_menu(),
+        )
+    else:
+        bot.send_message(
+            message.chat.id,
+            (
+                "Не удалось доставить обращение помощникам.\n"
+                "Попроси помощников открыть диалог с ботом и нажать /start, затем попробуй снова."
+            ),
+            reply_markup=user_menu(),
+        )
+
+    if failed_helpers:
+        logging.warning("Undelivered helper IDs: %s", failed_helpers)
 
 
 if __name__ == "__main__":
     logging.info("Support bot started")
-    bot.infinity_polling(skip_pending=True)
+    bot.infinity_polling(skip_pending=True, timeout=20, long_polling_timeout=20)

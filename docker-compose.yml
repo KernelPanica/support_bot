@@ -1,0 +1,10 @@
+services:
+  support-bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: support-bot:latest
+    container_name: support-bot
+    env_file:
+      - .env
+    restart: unless-stopped
