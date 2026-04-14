@@ -38,6 +38,12 @@ if not TOKEN:
 if USE_PROXY:
     if not SOCKS5_PROXY:
         raise RuntimeError("USE_PROXY=true but SOCKS5_PROXY is empty")
+    try:
+        import socks  # type: ignore  # noqa: F401
+    except ImportError as exc:
+        raise RuntimeError(
+            "SOCKS proxy requires PySocks. Install it with: python -m pip install PySocks"
+        ) from exc
     apihelper.proxy = {"https": SOCKS5_PROXY}
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
