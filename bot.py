@@ -1,8 +1,10 @@
 import logging
 import os
+import time
 from typing import Dict, List
 
 import telebot
+import requests
 from dotenv import load_dotenv
 from telebot.apihelper import ApiTelegramException
 from telebot import apihelper, types
@@ -32,6 +34,7 @@ TOKEN = os.getenv("TELEGRAM_API_KEY", "").strip()
 USE_PROXY = parse_bool(os.getenv("USE_PROXY"))
 SOCKS5_PROXY = os.getenv("SOCKS5_PROXY", "").strip()
 HELPER_IDS = parse_helper_ids(os.getenv("HELPER_IDS"))
+PROXY_FALLBACK_NO_PROXY = parse_bool(os.getenv("PROXY_FALLBACK_NO_PROXY", "true"))
 
 if not TOKEN:
     raise RuntimeError("TELEGRAM_API_KEY is not set in .env")
@@ -78,6 +81,33 @@ def send_to_helper(helper_id: int, text: str, reply_markup: types.InlineKeyboard
         # Most common reason: helper never started chat with the bot (chat not found).
         logging.warning("Cannot send to helper %s: %s", helper_id, exc)
         return False
+
+
+def check_proxy_connectivity() -> bool:
+    if not USE_PROXY:
+        return True
+    try:
+        # A lightweight API call to ensure proxy works before polling.
+        bot.get_me()
+        logging.info("SOCKS5 proxy check passed")
+        return True
+    except requests.exceptions.RequestException as exc:
+        logging.error("SOCKS5 proxy check failed: %s", exc)
+        return False
+
+
+def run_polling_forever() -> None:
+    while True:
+        try:
+            bot.infinity_polling(skip_pending=True, timeout=20, long_polling_timeout=20)
+        except requests.exceptions.RequestException as exc:
+            logging.error("Network error in polling: %s", exc)
+            logging.info("Retry polling in 5 seconds...")
+            time.sleep(5)
+        except Exception as exc:
+            logging.exception("Unexpected polling error: %s", exc)
+            logging.info("Retry polling in 5 seconds...")
+            time.sleep(5)
 
 
 @bot.message_handler(commands=["start"])
@@ -177,4 +207,11 @@ def on_user_message(message: types.Message) -> None:
 
 if __name__ == "__main__":
     logging.info("Support bot started")
-    bot.infinity_polling(skip_pending=True, timeout=20, long_polling_timeout=20)
+    proxy_ok = check_proxy_connectivity()
+    if USE_PROXY and not proxy_ok and PROXY_FALLBACK_NO_PROXY:
+        logging.warning("Proxy is unavailable. Switching to direct connection.")
+        apihelper.proxy = None
+    elif USE_PROXY and not proxy_ok:
+        raise RuntimeError("Proxy is unavailable and PROXY_FALLBACK_NO_PROXY=false")
+
+    run_polling_forever()

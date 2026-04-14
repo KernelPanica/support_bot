@@ -30,6 +30,7 @@ copy .env.example .env
 
 - `USE_PROXY` — `true/false`, использовать ли прокси
 - `SOCKS5_PROXY` — адрес socks5, например `socks5://user:pass@host:1080`
+- `PROXY_FALLBACK_NO_PROXY` — если `true`, бот отключит прокси при его недоступности
 - `TELEGRAM_API_KEY` — токен бота от BotFather
 - `HELPER_IDS` — TG ID помощников через запятую
 
@@ -38,6 +39,7 @@ copy .env.example .env
 ```env
 USE_PROXY=false
 SOCKS5_PROXY=socks5://user:password@host:1080
+PROXY_FALLBACK_NO_PROXY=true
 TELEGRAM_API_KEY=123456:ABCDEF_your_bot_token
 HELPER_IDS=111111111,222222222
 ```
